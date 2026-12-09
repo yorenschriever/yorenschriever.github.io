@@ -1,4 +1,4 @@
-import { alignModel, cameraCenters } from "../view-math.js";
+import { alignModel, cameraCenters, orient3d } from "../view-math.js";
 
 /**
  * Light positions by LED index, centered, leveled and scaled so the farthest light is at distance 1.
@@ -31,17 +31,19 @@ export function ledPositions(raw) {
   return positions;
 }
 
-/** A Hyperion PixelMap initializer with one interpolated position per LED index. */
-export function toHyperion(raw) {
-  const positions = ledPositions(raw);
+/** A Hyperion PixelMap or PixelMap3d initializer with one position per LED index. */
+export function toHyperion(raw, orientation = { yaw: 0, pitch: 0 }) {
+  const positions = ledPositions(raw).map(position => orient3d(position, orientation));
+  const isProjection = raw.kind === "projection";
   const number = value => {
     const formatted = String(value);
     return Number.isInteger(value) ? `${formatted}.0` : formatted;
   };
-  const rows = positions.map(([x, y, z]) =>
-    `    {.x = ${number(x)}, .y = ${number(y)}, .z = ${number(z)}},`);
+  const rows = positions.map(([x, y, z]) => isProjection
+    ? `    {.x = ${number(x)}, .y = ${number(z)}},`
+    : `    {.x = ${number(x)}, .y = ${number(y)}, .z = ${number(z)}},`);
   return [
-    "PixelMap ledsterMap = {",
+    `${isProjection ? "PixelMap" : "PixelMap3d"} mapper3d = {`,
     ...rows,
     "};",
     "",
@@ -49,8 +51,9 @@ export function toHyperion(raw) {
 }
 
 /** A Pixelblaze JSON map with one [x, y, z] coordinate per LED index. */
-export function toPixelblaze(raw) {
-  return `${JSON.stringify(ledPositions(raw), null, 2)}\n`;
+export function toPixelblaze(raw, orientation = { yaw: 0, pitch: 0 }) {
+  const positions = ledPositions(raw).map(position => orient3d(position, orientation));
+  return `${JSON.stringify(positions, null, 2)}\n`;
 }
 
 export function download(name, text, type) {
